@@ -103,6 +103,10 @@ is_positive_integer() {
   [[ "$1" =~ ^[1-9][0-9]*$ ]]
 }
 
+is_valid_task_id() {
+  [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]
+}
+
 role_template() {
   local skill_dir role_file
   skill_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -410,7 +414,7 @@ write_parallel_summary() {
 
 _write_task_json() {
   local status="$1" exit_code="$2" retries="$3" phase="$4"
-  local task_dir task_json tmp_json updated_at
+  local task_dir task_json tmp_json updated_at current_status final_status
   [[ -z "$task_id" ]] && return 0
 
   task_dir="$workspace/.cgpt/tasks/$task_id"
@@ -425,12 +429,18 @@ _write_task_json() {
     cp "$task_json" "$tmp_json"
   fi
 
+  current_status="$(jq -r ' .status // empty ' "$tmp_json" 2>/dev/null || true)"
+  final_status="$status"
+  if [[ "$status" == "completed" && "$current_status" == "in_progress" ]]; then
+    final_status="in_progress"
+  fi
+
   local session_arg=""
   [[ "$phase" == "execution" && -n "${thread_id:-}" ]] && session_arg="$thread_id"
 
   jq \
     --arg id "$task_id" \
-    --arg status "$status" \
+    --arg status "$final_status" \
     --arg sessionId "$session_arg" \
     --arg outputPath "$output_path" \
     --arg role "$role" \
@@ -614,6 +624,10 @@ if ! is_nonnegative_integer "$retry_count"; then
   echo "[ERROR] --retry must be a non-negative integer: $retry_count" >&2; exit 1
 fi
 
+if [[ -n "$task_id" ]] && ! is_valid_task_id "$task_id"; then
+  echo "[ERROR] --task-id must use letters, numbers, dots, underscores, or hyphens, and must start with a letter or number: $task_id" >&2; exit 1
+fi
+
 if [[ -n "$role" ]] && ! role_template "$role" >/dev/null; then
   echo "[ERROR] --role must be one of: builder, reviewer, researcher, planner" >&2; exit 1
 fi
@@ -792,16 +806,18 @@ run_with_seconds_timeout() {
 }
 
 run_codex_once() {
-  local wrapper_script status
+  local wrapper_script status quoted_cmd
   : > "$stderr_file"
   : > "$json_file"
+
+  printf -v quoted_cmd '%q ' "${cmd[@]}"
 
   # Build a safe wrapper script to avoid shell quoting issues with workspace paths
   wrapper_script="$(mktemp)"
   cat > "$wrapper_script" <<WRAPPER
 #!/usr/bin/env bash
 cd ${workspace@Q} || exit 1
-${cmd[@]} < ${prompt_file@Q} 2>${stderr_file@Q}
+${quoted_cmd}< ${prompt_file@Q} 2>${stderr_file@Q}
 WRAPPER
   chmod +x "$wrapper_script"
 

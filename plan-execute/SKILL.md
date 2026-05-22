@@ -51,7 +51,7 @@ Requirements:
 - Follow the design in the plan exactly. Do not improvise beyond it.
 - Obey the Code Quality Hard Limits defined in `CLAUDE.md`.
 - Single file <= 800 lines, single function <= 50 lines, nesting <= 3 levels
-- Run `pnpm build` after implementation to confirm compilation succeeds
+- Run the project's existing build or test command after implementation, such as `pnpm build`, `npm test`, `make test`, or the command specified in the plan
 - If the plan includes a checklist, mark completed steps as `[x]`
 
 After implementation, list all changed files and provide a summary of each change.
@@ -69,7 +69,7 @@ After Codex finishes, I perform a code review. **Important: I only read code and
    - Whether error handling is missing
    - Whether naming and organization are clear
    - Whether it follows existing project patterns
-4. **Run `pnpm build`** to confirm the compilation status.
+4. **Run the project's existing build or test command** to confirm the validation status.
 
 ### Step 4: Write the Review and Hand Fixes Back to Codex
 
@@ -100,7 +100,7 @@ If `Verdict: NEEDS_FIX`, call `/codex` and have Codex fix the issues instead of 
 ```
 Read the latest Code Review round in {review-file-path}.
 Check each issue one by one. Fix the valid issues, and explain why any disputed item is not actually a problem.
-After making fixes, run `pnpm build` to confirm compilation succeeds.
+After making fixes, run the project's existing build or test command to confirm validation succeeds.
 List the issues that were fixed and the corresponding code changes.
 ```
 

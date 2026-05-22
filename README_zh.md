@@ -2,13 +2,13 @@
 
 [English](./README.md) | 中文
 
-Claude Code Skills 集合，实现 Claude 与 GPT (Codex) 自动协作工作流。
+一个轻量级 Claude Code 工作流：Codex 负责执行，Claude 负责审核、编排、优化方案，并在需要时处理用户批准和权限授予。调研、计划、文档、实现、修复和评审都通过内置 wrapper 委托给 Codex。
 
 ## 推荐入口：`/codex-go`
 
 大多数任务优先使用 `/codex-go`。你只需要描述目标，工作流会自动判断任务是调研、规划、文档、实现、评审、修复，还是完整功能闭环。
 
-**核心原则：** Claude 负责评审和编排，Codex 执行所有实际工作。`/codex-go` 工作流中，Claude 不直接编写业务代码。
+**核心原则：** Claude 是审核者和编排者，Codex 是唯一执行者。所有调研、规划、文档、实现、修复和评审轮次都委托给 Codex；Claude 负责验证结果、优化方案，并在计划批准、权限升级或 git 操作前询问用户。
 
 **用法：**
 
@@ -20,15 +20,17 @@ Claude Code Skills 集合，实现 Claude 与 GPT (Codex) 自动协作工作流�
 
 ### 策略矩阵
 
-| 类型 | S | M | L/XL |
-|------|---|---|------|
-| research | Codex `--role researcher --read-only` | 同左 | 同左 + 并行探索 |
-| plan | Codex `--role planner` | 同左 + 评审循环 | Codex research -> Codex plan -> Codex review plan |
-| document | Codex `--role builder` 写文档 | 同左 | 同左 |
-| implement | Codex `--role builder` | Codex plan -> Codex implement | Codex plan -> parallel Codex execute |
-| review | Codex `--role reviewer --read-only` | 同左 | Codex review + fresh Codex session cross-review |
-| fix | Codex `--role builder` 定向修复 | 同左 + 评审 | Codex debug -> Codex fix -> Codex review |
-| full-cycle | N/A | Codex research -> plan -> implement -> review | Full pipeline with parallel execution |
+`/codex-go` 会把用户请求映射为命名策略，然后统一通过 `ask_codex.sh` 调用 Codex。
+
+| 策略 | 适用场景 | Codex 流程 | 门禁 |
+|------|----------|------------|------|
+| `quick-research` | 代码库调研、可行性、技术比较 | `researcher --read-only` | 无 |
+| `codex-plan` | 计划或设计请求 | `planner`，必要时 fresh `reviewer` | 实现前用户批准 |
+| `docs-update` | 纯文档修改 | `builder` 限定文档范围 | Claude 审核 |
+| `guided-implement` | 小/中型实现 | 必要时 plan -> `builder` -> `reviewer` | M+ 先计划批准 |
+| `fix-loop` | 已知 bug 或失败测试 | diagnose -> `builder` -> review/fix 循环 | Claude 批准最终结果 |
+| `review-audit` | 代码或方案评审 | fresh `reviewer --read-only`，必要时交叉评审 | 只输出问题 |
+| `full-cycle` | 大功能或范围不清 | research -> plan -> approval -> implement -> quality gates -> review | 代码变更前硬停 |
 
 对于 M+ 复杂度且包含实现的工作流，`/codex-go` 会在计划阶段后硬停，获得用户明确批准后才让 Codex 执行代码变更。
 
@@ -79,7 +81,15 @@ Codex-only 工作流的智能入口。它会分类请求、选择策略、为 M+
 npx skills add longranger2/claude-gpt-workflow
 ```
 
-### 方式二：手动安装
+### 方式二：本地安装脚本
+
+```bash
+bash scripts/install.sh
+```
+
+脚本会复制 skills 和 hooks，然后提示你检查 Claude Code hook 配置。
+
+### 方式三：手动安装
 
 复制 skills 到你的 Claude Code skills 目录：
 ```bash
@@ -100,12 +110,13 @@ cp -r codex/ ~/.claude/skills/
 
 ## Hooks
 
-仓库提供两个 Claude Code hook：
+仓库提供三个 Claude Code hook：
 
 | Hook | 事件 | 作用 |
 |------|------|------|
 | `hooks/workflow-state.js` | `UserPromptSubmit` | 为当前活跃任务注入精简的 `<cgpt-state>` 面包屑。 |
 | `hooks/session-start.js` | `SessionStart` | 在新会话或上下文压缩后，重新注入活跃任务、计划、最新评审和 Codex session id。 |
+| `hooks/codex-context.js` | `PreToolUse` | 可选 hook，在调用 Codex wrapper 前注入活跃任务上下文。 |
 
 将脚本复制到 Claude hooks 目录即可安装：
 
@@ -113,8 +124,15 @@ cp -r codex/ ~/.claude/skills/
 mkdir -p ~/.claude/hooks
 cp hooks/workflow-state.js ~/.claude/hooks/
 cp hooks/session-start.js ~/.claude/hooks/
-chmod +x ~/.claude/hooks/workflow-state.js ~/.claude/hooks/session-start.js
+cp hooks/codex-context.js ~/.claude/hooks/
+chmod +x ~/.claude/hooks/workflow-state.js ~/.claude/hooks/session-start.js ~/.claude/hooks/codex-context.js
 ```
+
+## 文档
+
+- [架构说明](./docs/architecture.md)：说明 Claude/Codex 分工、任务生命周期、hooks 和权限门。
+- [质量门](./docs/quality-gates.md)：定义 Codex 执行后的验证清单。
+- [任务系统](./docs/task-system.md)：说明 `.cgpt/tasks/` 状态和 hook 集成。
 
 ## 工作流
 

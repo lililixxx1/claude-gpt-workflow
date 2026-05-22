@@ -85,12 +85,16 @@ for major phases and numbered keys for repeated fix rounds.
 
 ## Lifecycle
 
-1. A task is created when work starts, either by passing `--task-id` to
-   `codex/scripts/ask_codex.sh` or by manually creating
-   `.cgpt/tasks/{task-id}/task.json`.
+1. A task is created when work starts by manually creating
+   `.cgpt/tasks/{task-id}/task.json`, or by an orchestrating skill such as
+   `codex-go`. Passing `--task-id` to `codex/scripts/ask_codex.sh` writes
+   or updates the latest execution snapshot, but does not infer title,
+   strategy, complexity, or next action by itself.
 2. Task files are updated after each Codex invocation. At minimum,
    `task.json` should reflect the latest status, phase, session id, output path,
-   exit code, retry count, and next action.
+   exit code, retry count, and next action. When an existing task is
+   `in_progress`, `ask_codex.sh` preserves that status after a successful
+   phase so hooks continue to surface the active workflow.
 3. Optional files are added only when useful:
    `requirements.md` for clarified requirements, `plan.md` for execution plans,
    `context.jsonl` for file references, `review.md` for review results, and
@@ -113,5 +117,7 @@ The task system is designed to be consumed by Claude Code hooks:
   active-task breadcrumb.
 - `hooks/session-start.js` runs on `SessionStart` and re-injects active task
   context, including plan, latest review, and Codex sessions.
+- `hooks/codex-context.js` can run on `PreToolUse` for Bash calls and injects
+  active task context before Codex wrapper invocations.
 
-Both hooks silently do nothing when no active task exists.
+Hooks silently do nothing when no active task exists.

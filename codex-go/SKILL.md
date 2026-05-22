@@ -40,17 +40,17 @@ investigation.
 
 ## Step 2: Strategy Selection
 
-Use this Codex-only matrix:
+Use this Codex-only strategy matrix:
 
-| Type | S | M | L/XL |
-|------|---|---|------|
-| research | Codex `--role researcher --read-only` | Same | Same + parallel exploration |
-| plan | Codex `--role planner` | Same + review cycle | Codex research -> Codex plan -> Codex review plan |
-| document | Codex `--role builder` to write docs | Same | Same |
-| implement | Codex `--role builder` | Codex plan -> Codex implement | Codex plan -> parallel Codex execute |
-| review | Codex `--role reviewer --read-only` | Same | Codex review + fresh Codex session cross-review |
-| fix | Codex `--role builder` targeted fix | Same + review | Codex debug -> Codex fix -> Codex review |
-| full-cycle | N/A | Codex research -> plan -> implement -> review | Full pipeline with parallel execution |
+| Strategy | When | Codex flow | Gate |
+|----------|------|------------|------|
+| `quick-research` | Research, feasibility, comparison | `researcher --read-only` | None |
+| `codex-plan` | Plan or design output | `planner`, optional fresh `reviewer` | User approval before implementation |
+| `docs-update` | Documentation-only work | `builder` scoped to docs | Claude review |
+| `guided-implement` | Small/medium implementation | plan if needed -> `builder` -> fresh `reviewer` | Plan approval for M+ |
+| `fix-loop` | Bug, regression, failing test | diagnose -> `builder` -> review/fix loop | Claude approves final result |
+| `review-audit` | Code or plan review | fresh `reviewer --read-only`, optional cross-review | Findings only |
+| `full-cycle` | Larger feature or unclear scope | research -> plan -> approval -> implement -> quality gates -> review | Hard stop before code changes |
 
 Rules:
 
@@ -82,7 +82,7 @@ Use a stable kebab-case `task-id` derived from the request. Set:
   "id": "{task-id}",
   "title": "{short title}",
   "status": "in_progress",
-  "strategy": "{selected strategy}",
+  "strategy": "{quick-research|codex-plan|docs-update|guided-implement|fix-loop|review-audit|full-cycle}",
   "currentPhase": "{initial phase}",
   "nextAction": "{next Codex phase}",
   "gate": null,
@@ -217,7 +217,7 @@ After completion, report:
 | Item | Detail |
 |------|--------|
 | Type | {type} |
-| Strategy | {strategy} |
+| Strategy | {named strategy} |
 | Codex calls | {N} |
 | Files changed | {N} |
 | Tests | pass/fail/not run |

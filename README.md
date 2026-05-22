@@ -2,7 +2,7 @@
 
 [中文](./README_zh.md) | English
 
-A collection of Claude Code skills for Claude + GPT automatic collaboration workflows.
+A lightweight Claude Code workflow for Codex-led execution and Claude-reviewed delivery. Claude orchestrates, reviews, and handles approval or permission gates; Codex performs research, planning, documentation, implementation, fixes, and review passes through the bundled wrapper.
 
 ## Recommended Entry Point: `/codex-go`
 
@@ -10,8 +10,7 @@ Use `/codex-go` first for most work. Describe what you want, and the workflow
 auto-detects whether the request is research, planning, documentation,
 implementation, review, bug fixing, or a full-cycle feature.
 
-**Core principle:** Claude reviews and orchestrates; Codex executes all actual
-work. Claude does not write business code in `/codex-go` workflows.
+**Core principle:** Claude is the reviewer and orchestrator; Codex is the sole executor. All research, planning, documentation, implementation, fixes, and review passes are delegated to Codex. Claude validates results, improves plans, and asks the user before approvals, permission escalation, or git actions.
 
 **Usage:**
 
@@ -23,15 +22,17 @@ work. Claude does not write business code in `/codex-go` workflows.
 
 ### Strategy Matrix
 
-| Type | S | M | L/XL |
-|------|---|---|------|
-| research | Codex `--role researcher --read-only` | Same | Same + parallel exploration |
-| plan | Codex `--role planner` | Same + review cycle | Codex research -> Codex plan -> Codex review plan |
-| document | Codex `--role builder` to write docs | Same | Same |
-| implement | Codex `--role builder` | Codex plan -> Codex implement | Codex plan -> parallel Codex execute |
-| review | Codex `--role reviewer --read-only` | Same | Codex review + fresh Codex session cross-review |
-| fix | Codex `--role builder` targeted fix | Same + review | Codex debug -> Codex fix -> Codex review |
-| full-cycle | N/A | Codex research -> plan -> implement -> review | Full pipeline with parallel execution |
+`/codex-go` maps the request to a named strategy, then invokes Codex through `ask_codex.sh`.
+
+| Strategy | When | Codex flow | Gate |
+|----------|------|------------|------|
+| `quick-research` | Codebase research, feasibility, comparison | `researcher --read-only` | None |
+| `codex-plan` | Plan or design request | `planner`, optional fresh `reviewer` | User approval before implementation |
+| `docs-update` | Documentation-only work | `builder` scoped to docs | Claude review |
+| `guided-implement` | Small/medium implementation | plan if needed -> `builder` -> `reviewer` | Plan approval for M+ |
+| `fix-loop` | Known bug or failing test | diagnose -> `builder` -> review/fix loop | Claude approves final result |
+| `review-audit` | Code or plan review | fresh `reviewer --read-only`, optional cross-review | Findings only |
+| `full-cycle` | Larger feature or unclear scope | research -> plan -> approval -> implement -> quality gates -> review | Hard stop before code changes |
 
 For M+ implementation workflows, `/codex-go` stops after planning and asks for
 explicit approval before Codex makes code changes.
@@ -84,7 +85,15 @@ Executes a finalized plan by delegating coding to Codex. Claude orchestrates, Co
 npx skills add longranger2/claude-gpt-workflow
 ```
 
-### Option 2: Manual installation
+### Option 2: Local install script
+
+```bash
+bash scripts/install.sh
+```
+
+The script copies skills and hooks, then asks you to review your Claude Code hook settings.
+
+### Option 3: Manual installation
 
 Copy skills to your Claude Code skills directory:
 ```bash
@@ -107,12 +116,13 @@ for the full schema and lifecycle.
 
 ## Hooks
 
-Two Claude Code hooks are provided:
+Three Claude Code hooks are provided:
 
 | Hook | Event | Purpose |
 |------|-------|---------|
 | `hooks/workflow-state.js` | `UserPromptSubmit` | Injects a compact `<cgpt-state>` breadcrumb for the active task. |
 | `hooks/session-start.js` | `SessionStart` | Re-injects active task context, plan, latest review, and Codex session ids after a new or compacted session starts. |
+| `hooks/codex-context.js` | `PreToolUse` | Optional hook that injects active task context before Codex wrapper calls. |
 
 Install them by copying the scripts to your Claude hooks directory:
 
@@ -120,8 +130,15 @@ Install them by copying the scripts to your Claude hooks directory:
 mkdir -p ~/.claude/hooks
 cp hooks/workflow-state.js ~/.claude/hooks/
 cp hooks/session-start.js ~/.claude/hooks/
-chmod +x ~/.claude/hooks/workflow-state.js ~/.claude/hooks/session-start.js
+cp hooks/codex-context.js ~/.claude/hooks/
+chmod +x ~/.claude/hooks/workflow-state.js ~/.claude/hooks/session-start.js ~/.claude/hooks/codex-context.js
 ```
+
+## Documentation
+
+- [Architecture](./docs/architecture.md) explains the Claude/Codex role split, task lifecycle, hooks, and permission gates.
+- [Quality Gates](./docs/quality-gates.md) defines the validation checklist used after Codex execution.
+- [Task System](./docs/task-system.md) documents `.cgpt/tasks/` state and hook integration.
 
 ## Workflow
 

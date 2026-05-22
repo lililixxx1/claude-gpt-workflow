@@ -218,7 +218,7 @@ Claude/Codex turns:
   --role builder
 ```
 
-When `--task-id` is provided, the script writes the latest execution state to:
+When `--task-id` is provided, the script writes or updates the latest execution snapshot at:
 
 ```text
 .cgpt/tasks/<task-id>/task.json
@@ -238,8 +238,10 @@ The task directory is project-local runtime state:
 └── outputs/               # Codex output files
 ```
 
-`task.json` records the latest status, phase/session breadcrumbs, output path,
-role, exit code, retry count, and timestamps. For the full schema and lifecycle,
+`task.json` records the latest phase/session breadcrumbs, output path, role,
+exit code, retry count, and timestamps. Existing `in_progress` tasks remain
+active after a successful phase so hooks can continue injecting workflow
+context. For the full schema and lifecycle,
 see `docs/task-system.md` in this repository.
 
 Task state should not be auto-committed to git. Treat it as workflow metadata
